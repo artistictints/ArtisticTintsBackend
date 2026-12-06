@@ -11,4 +11,6 @@ public interface TokenRepository extends JpaRepository<UserToken, Long> {
     Optional<UserToken> findByTokenAndExpiresAtAfter(String token, Instant now);
 
     void deleteByToken(String token);
+
+    void deleteByUser_Id(Long userId);
 }

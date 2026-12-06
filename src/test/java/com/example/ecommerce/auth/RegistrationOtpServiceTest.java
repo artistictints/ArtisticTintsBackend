@@ -30,25 +30,28 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 class RegistrationOtpServiceTest {
     private static final Pattern CODE_PATTERN = Pattern.compile("\\b(\\d{6})\\b");
+    private static final String PASSWORD = "secret12";
 
     private final UserService userService = mock(UserService.class);
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
     private final CapturingSmsSender smsSender = new CapturingSmsSender();
+    private final CapturingEmailSender emailSender = new CapturingEmailSender(false);
     private final RegistrationOtpService service =
-            new RegistrationOtpService(userService, passwordEncoder, new RateLimiter(), smsSender);
+            new RegistrationOtpService(userService, passwordEncoder, new RateLimiter(), smsSender, emailSender);
 
     @Test
     void startSendsTheCodeToTheUsersPhoneButNeverReturnsIt() {
-        when(passwordEncoder.encode("secret1")).thenReturn("encoded-secret");
+        when(passwordEncoder.encode(PASSWORD)).thenReturn("encoded-secret");
 
         RegistrationInitiationResponse response = service.start(
                 new UserRegistrationRequest(
-                        "newuser", "new@example.com", "+91 98765 43210", "secret1"),
+                        "newuser", "new@example.com", "+91 98765 43210", PASSWORD),
                 "127.0.0.1");
 
         assertEquals("+91****3210", response.maskedPhone());
         assertEquals(600L, response.expiresInSeconds());
         assertTrue(response.verificationRequired());
+        assertEquals("SMS", response.verificationChannel());
         assertNotNull(response.registrationId());
         assertFalse(response.registrationId().isBlank());
         assertEquals(List.of("+919876543210"), smsSender.phones);
@@ -70,15 +73,39 @@ class RegistrationOtpServiceTest {
     }
 
     @Test
+    void startUsesEmailWhenTheEmailProviderIsConfigured() {
+        when(passwordEncoder.encode(PASSWORD)).thenReturn("encoded-secret");
+        CapturingEmailSender configuredEmail = new CapturingEmailSender(true);
+        RegistrationOtpService emailService = new RegistrationOtpService(
+                userService, passwordEncoder, new RateLimiter(),
+                new CapturingSmsSender(false), configuredEmail);
+
+        RegistrationInitiationResponse response = emailService.start(
+                new UserRegistrationRequest(
+                        "newuser", "new@example.com", "+91 98765 43210", PASSWORD),
+                "127.0.0.1");
+
+        assertEquals("EMAIL", response.verificationChannel());
+        assertEquals("ne****@example.com", response.maskedEmail());
+        assertEquals("+91****3210", response.maskedPhone());
+        assertTrue(response.verificationRequired());
+        assertEquals(List.of("new@example.com"), configuredEmail.addresses);
+        assertEquals(1, configuredEmail.messages.size());
+
+        String code = extractCode(configuredEmail.messages.get(0));
+        assertFalse(response.toString().contains(code), "API response must not contain the OTP");
+    }
+
+    @Test
     void verifyWithTheSmsCodeCreatesTheAccountOnlyOnce() {
-        when(passwordEncoder.encode("secret1")).thenReturn("encoded-secret");
+        when(passwordEncoder.encode(PASSWORD)).thenReturn("encoded-secret");
         User created = mock(User.class);
         when(userService.registerVerified("newuser", "new@example.com", "encoded-secret"))
                 .thenReturn(created);
 
         RegistrationInitiationResponse response = service.start(
                 new UserRegistrationRequest(
-                        "newuser", "new@example.com", "+91 98765 43210", "secret1"),
+                        "newuser", "new@example.com", "+91 98765 43210", PASSWORD),
                 "127.0.0.1");
         String code = extractCode(smsSender.messages.get(0));
 
@@ -93,35 +120,38 @@ class RegistrationOtpServiceTest {
     }
 
     @Test
-    void withoutAnSmsProviderTheAccountIsCreatedImmediately() {
-        when(passwordEncoder.encode("secret1")).thenReturn("encoded-secret");
+    void withoutAnyProviderTheAccountIsCreatedImmediately() {
+        when(passwordEncoder.encode(PASSWORD)).thenReturn("encoded-secret");
         User created = mock(User.class);
         when(userService.registerVerified("newuser", "new@example.com", "encoded-secret"))
                 .thenReturn(created);
 
-        CapturingSmsSender unconfiguredSender = new CapturingSmsSender(false);
+        CapturingSmsSender unconfiguredSms = new CapturingSmsSender(false);
+        CapturingEmailSender unconfiguredEmail = new CapturingEmailSender(false);
         RegistrationOtpService unconfigured = new RegistrationOtpService(
-                userService, passwordEncoder, new RateLimiter(), unconfiguredSender);
+                userService, passwordEncoder, new RateLimiter(), unconfiguredSms, unconfiguredEmail);
 
         RegistrationInitiationResponse response = unconfigured.start(
                 new UserRegistrationRequest(
-                        "newuser", "new@example.com", "+91 98765 43210", "secret1"),
+                        "newuser", "new@example.com", "+91 98765 43210", PASSWORD),
                 "127.0.0.1");
 
         assertFalse(response.verificationRequired());
         assertEquals(null, response.registrationId());
         assertEquals("+91****3210", response.maskedPhone());
-        assertEquals(List.of(), unconfiguredSender.phones);
+        assertEquals("NONE", response.verificationChannel());
+        assertEquals(List.of(), unconfiguredSms.phones);
+        assertEquals(List.of(), unconfiguredEmail.addresses);
         verify(userService).registerVerified("newuser", "new@example.com", "encoded-secret");
     }
 
     @Test
     void aWrongCodeDoesNotCreateTheAccount() {
-        when(passwordEncoder.encode("secret1")).thenReturn("encoded-secret");
+        when(passwordEncoder.encode(PASSWORD)).thenReturn("encoded-secret");
 
         RegistrationInitiationResponse response = service.start(
                 new UserRegistrationRequest(
-                        "newuser", "new@example.com", "+91 98765 43210", "secret1"),
+                        "newuser", "new@example.com", "+91 98765 43210", PASSWORD),
                 "127.0.0.1");
         String code = extractCode(smsSender.messages.get(0));
         String wrongCode = code.equals("000000") ? "111111" : "000000";
@@ -138,19 +168,19 @@ class RegistrationOtpServiceTest {
 
         for (int i = 1; i <= 5; i++) {
             service.start(new UserRegistrationRequest(
-                    "user" + i, "u" + i + "@example.com", "+91 90000000" + i, "secret1"),
+                    "user" + i, "u" + i + "@example.com", "+91 90000000" + i, PASSWORD),
                     "127.0.0.1");
         }
 
         assertThrows(RateLimitExceededException.class, () -> service.start(
                 new UserRegistrationRequest(
-                        "user6", "u6@example.com", "+91 900000006", "secret1"),
+                        "user6", "u6@example.com", "+91 900000006", PASSWORD),
                 "127.0.0.1"));
     }
 
     private static String extractCode(String message) {
         Matcher matcher = CODE_PATTERN.matcher(message);
-        assertTrue(matcher.find(), "SMS message should contain a six-digit code");
+        assertTrue(matcher.find(), "Message should contain a six-digit code");
         return matcher.group(1);
     }
 
@@ -188,6 +218,27 @@ class RegistrationOtpServiceTest {
         @Override
         public void send(String phoneNumber, String message) {
             phones.add(phoneNumber);
+            messages.add(message);
+        }
+    }
+
+    private static final class CapturingEmailSender implements EmailCodeSender {
+        private final List<String> addresses = new ArrayList<>();
+        private final List<String> messages = new ArrayList<>();
+        private final boolean configured;
+
+        private CapturingEmailSender(boolean configured) {
+            this.configured = configured;
+        }
+
+        @Override
+        public boolean isConfigured() {
+            return configured;
+        }
+
+        @Override
+        public void send(String emailAddress, String subject, String message) {
+            addresses.add(emailAddress);
             messages.add(message);
         }
     }

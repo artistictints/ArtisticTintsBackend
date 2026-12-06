@@ -23,9 +23,10 @@ import org.springframework.stereotype.Service;
  *
  * <p>Starting a registration validates the details, rate-limits the caller,
  * hashes the password immediately, generates a random six-digit code, and
- * sends it by SMS. Only a salted hash of the code is held, in memory, for ten
- * minutes. Verifying compares the submitted code in constant time and only then
- * creates the customer row. Nothing about the code is persisted or logged.</p>
+ * sends it by email (preferred) or SMS. Only a salted hash of the code is held,
+ * in memory, for ten minutes. Verifying compares the submitted code in constant
+ * time and only then creates the customer row. Nothing about the code is
+ * persisted or logged.</p>
  */
 @Service
 public class RegistrationOtpService {
@@ -37,19 +38,26 @@ public class RegistrationOtpService {
     private static final Duration IDENTITY_WINDOW = Duration.ofHours(1);
     private static final Duration VERIFY_WINDOW = Duration.ofMinutes(15);
 
+    private static final String CHANNEL_EMAIL = "EMAIL";
+    private static final String CHANNEL_SMS = "SMS";
+    private static final String CHANNEL_NONE = "NONE";
+
     private final UserService userService;
     private final PasswordEncoder passwordEncoder;
     private final RateLimiter rateLimiter;
     private final SmsSender smsSender;
+    private final EmailCodeSender emailSender;
     private final SecureRandom secureRandom = new SecureRandom();
     private final ConcurrentHashMap<String, PendingRegistration> pending = new ConcurrentHashMap<>();
 
     public RegistrationOtpService(UserService userService, PasswordEncoder passwordEncoder,
-                                  RateLimiter rateLimiter, SmsSender smsSender) {
+                                  RateLimiter rateLimiter, SmsSender smsSender,
+                                  EmailCodeSender emailSender) {
         this.userService = userService;
         this.passwordEncoder = passwordEncoder;
         this.rateLimiter = rateLimiter;
         this.smsSender = smsSender;
+        this.emailSender = emailSender;
     }
 
     public RegistrationInitiationResponse start(UserRegistrationRequest request, String clientKey) {
@@ -62,6 +70,7 @@ public class RegistrationOtpService {
 
         rateLimiter.check("register:ip:" + clientKey, 5, IP_WINDOW);
         rateLimiter.check("register:phone:" + phone, 3, IDENTITY_WINDOW);
+        rateLimiter.check("register:email:" + email.toLowerCase(Locale.ROOT), 3, IDENTITY_WINDOW);
         rateLimiter.check("register:user:" + username.toLowerCase(Locale.ROOT), 3, IDENTITY_WINDOW);
 
         removeExpired();
@@ -70,13 +79,19 @@ public class RegistrationOtpService {
         }
 
         String encodedPassword = passwordEncoder.encode(request.password());
+        String maskedPhone = PhoneNumber.mask(phone);
+        String maskedEmail = maskEmail(email);
 
-        // Without an SMS provider no code can be delivered, so create the
-        // account right away instead of blocking registration entirely.
-        if (!smsSender.isConfigured()) {
+        // Email is preferred because it works on Render's free plan, where
+        // outbound SMTP is blocked. SMS stays as a fallback, and without any
+        // configured provider the account is created immediately so sign-ups
+        // never fail.
+        boolean useEmail = emailSender.isConfigured();
+        boolean useSms = !useEmail && smsSender.isConfigured();
+        if (!useEmail && !useSms) {
             userService.registerVerified(username, email, encodedPassword);
             return new RegistrationInitiationResponse(
-                    null, PhoneNumber.mask(phone), 0L, false);
+                    null, maskedPhone, 0L, false, CHANNEL_NONE, maskedEmail);
         }
 
         byte[] salt = randomBytes(16);
@@ -95,9 +110,14 @@ public class RegistrationOtpService {
                 expiresAt);
         pending.put(registrationId, registration);
 
+        String message = "Your Artistic Tints verification code is " + code
+                + ". It expires in 10 minutes. Do not share it.";
         try {
-            smsSender.send(phone, "Your Artistic Tints verification code is " + code
-                    + ". It expires in 10 minutes. Do not share it.");
+            if (useEmail) {
+                emailSender.send(email, "Your Artistic Tints verification code", message);
+            } else {
+                smsSender.send(phone, message);
+            }
         } catch (RuntimeException exception) {
             pending.remove(registrationId);
             throw exception;
@@ -105,9 +125,11 @@ public class RegistrationOtpService {
 
         return new RegistrationInitiationResponse(
                 registrationId,
-                PhoneNumber.mask(phone),
+                maskedPhone,
                 OTP_LIFETIME.toSeconds(),
-                true);
+                true,
+                useEmail ? CHANNEL_EMAIL : CHANNEL_SMS,
+                maskedEmail);
     }
 
     public User verify(UserRegistrationVerifyRequest request, String clientKey) {
@@ -157,6 +179,16 @@ public class RegistrationOtpService {
         byte[] bytes = new byte[length];
         secureRandom.nextBytes(bytes);
         return bytes;
+    }
+
+    private static String maskEmail(String email) {
+        int at = email.indexOf('@');
+        if (at <= 0) {
+            return "****";
+        }
+        String local = email.substring(0, at);
+        String visible = local.substring(0, Math.min(2, local.length()));
+        return visible + "****" + email.substring(at);
     }
 
     private static byte[] hash(String code, byte[] salt) {

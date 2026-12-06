@@ -1,5 +1,6 @@
 package com.example.ecommerce.controller;
 
+import com.example.ecommerce.auth.EmailDeliveryException;
 import com.example.ecommerce.auth.InvalidOtpException;
 import com.example.ecommerce.auth.InvalidPhoneNumberException;
 import com.example.ecommerce.auth.RateLimitExceededException;
@@ -96,6 +97,12 @@ class ApiExceptionHandler {
 
     @ExceptionHandler(SmsDeliveryException.class)
     public ResponseEntity<ApiErrorResponse> handleSmsDelivery(SmsDeliveryException exception) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ApiErrorResponse(exception.getMessage()));
+    }
+
+    @ExceptionHandler(EmailDeliveryException.class)
+    public ResponseEntity<ApiErrorResponse> handleEmailDelivery(EmailDeliveryException exception) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(new ApiErrorResponse(exception.getMessage()));
     }

@@ -47,4 +47,6 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, Lo
             @Param("userId") Long userId,
             @Param("razorpayOrderId") String razorpayOrderId,
             @Param("status") OrderStatus status);
+
+    void deleteByUser_Id(Long userId);
 }

@@ -44,4 +44,6 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
             group by item.product.id
             """)
     List<ProductPopularityProjection> findProductPopularity(@Param("status") OrderStatus status);
+
+    void deleteByOrder_User_Id(Long userId);
 }

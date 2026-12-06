@@ -8,8 +8,11 @@ import com.example.ecommerce.entity.OrderItem;
 import com.example.ecommerce.entity.PurchaseOrder;
 import com.example.ecommerce.entity.Role;
 import com.example.ecommerce.entity.User;
+import com.example.ecommerce.repository.AddressRepository;
+import com.example.ecommerce.repository.CartItemRepository;
 import com.example.ecommerce.repository.OrderItemRepository;
 import com.example.ecommerce.repository.PurchaseOrderRepository;
+import com.example.ecommerce.repository.TokenRepository;
 import com.example.ecommerce.repository.UserRepository;
 import java.math.BigDecimal;
 import java.util.List;
@@ -27,13 +30,22 @@ public class AdminUserService {
     private final UserRepository userRepository;
     private final PurchaseOrderRepository purchaseOrderRepository;
     private final OrderItemRepository orderItemRepository;
+    private final CartItemRepository cartItemRepository;
+    private final AddressRepository addressRepository;
+    private final TokenRepository tokenRepository;
 
     public AdminUserService(UserRepository userRepository,
                             PurchaseOrderRepository purchaseOrderRepository,
-                            OrderItemRepository orderItemRepository) {
+                            OrderItemRepository orderItemRepository,
+                            CartItemRepository cartItemRepository,
+                            AddressRepository addressRepository,
+                            TokenRepository tokenRepository) {
         this.userRepository = userRepository;
         this.purchaseOrderRepository = purchaseOrderRepository;
         this.orderItemRepository = orderItemRepository;
+        this.cartItemRepository = cartItemRepository;
+        this.addressRepository = addressRepository;
+        this.tokenRepository = tokenRepository;
     }
 
     @Transactional(readOnly = true)
@@ -80,6 +92,30 @@ public class AdminUserService {
         user.setEmail(email);
         user.setRole(Role.valueOf(request.role()));
         return AdminUserResponse.from(userRepository.save(user));
+    }
+
+    /**
+     * Permanently deletes a customer account and everything that belongs to it.
+     *
+     * <p>Administrator accounts are protected so the store cannot lock itself
+     * out. Order items are removed first because they reference both the order
+     * and the product snapshots; the order rows, sessions, cart, and saved
+     * addresses are then removed before the user row itself.</p>
+     */
+    @Transactional
+    public void delete(Long id) {
+        User user = findUser(id);
+        if (user.getRole() == Role.ADMIN) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Administrator accounts cannot be deleted");
+        }
+
+        orderItemRepository.deleteByOrder_User_Id(id);
+        purchaseOrderRepository.deleteByUser_Id(id);
+        tokenRepository.deleteByUser_Id(id);
+        cartItemRepository.deleteByUser_Id(id);
+        addressRepository.deleteByUser_Id(id);
+        userRepository.delete(user);
     }
 
     private AdminUserOverviewResponse toOverview(User user, List<AdminUserOverviewResponse.OrderEntry> orders) {
