@@ -4,6 +4,7 @@ import com.example.ecommerce.dto.OrderHistoryResponse;
 import com.example.ecommerce.dto.OrderHistoryResponse.OrderHistoryEntry;
 import com.example.ecommerce.dto.OrderHistoryResponse.DeliveryInfo;
 import com.example.ecommerce.dto.OrderHistoryResponse.OrderHistoryItem;
+import com.example.ecommerce.entity.FulfillmentStatus;
 import com.example.ecommerce.entity.OrderItem;
 import com.example.ecommerce.entity.OrderStatus;
 import com.example.ecommerce.entity.PurchaseOrder;
@@ -60,8 +61,18 @@ public class OrderService {
 
         return new OrderHistoryEntry(order.getId(), order.getCreatedAt(), order.getTotal(),
                 order.getSubtotalAmount(), order.getDiscountAmount(), order.getDiscountCode(),
-                order.getStatus(), order.getPaymentMethod(),
+                order.getStatus(), order.getPaymentMethod(), fulfillmentStatusOf(order),
                 order.getUpiReference(), order.getUpiScreenshotPath(), order.getPaymentReviewNote(),
                 DeliveryInfo.from(order), itemResponses);
+    }
+
+    /**
+     * Older rows can have a null fulfillment status; treat them as still awaiting
+     * delivery so the customer history always shows a definite state.
+     */
+    private FulfillmentStatus fulfillmentStatusOf(PurchaseOrder order) {
+        return order.getFulfillmentStatus() == null
+                ? FulfillmentStatus.AWAITING_DELIVERY
+                : order.getFulfillmentStatus();
     }
 }

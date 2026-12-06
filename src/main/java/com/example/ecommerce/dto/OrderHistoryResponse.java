@@ -1,5 +1,6 @@
 package com.example.ecommerce.dto;
 
+import com.example.ecommerce.entity.FulfillmentStatus;
 import com.example.ecommerce.entity.OrderStatus;
 import com.example.ecommerce.entity.PaymentMethod;
 import com.example.ecommerce.entity.PurchaseOrder;
@@ -18,6 +19,7 @@ public record OrderHistoryResponse(String username, List<OrderHistoryEntry> orde
             String discountCode,
             OrderStatus status,
             PaymentMethod paymentMethod,
+            FulfillmentStatus fulfillmentStatus,
             String upiReference,
             String upiScreenshotUrl,
             String paymentReviewNote,
