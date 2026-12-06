@@ -1,0 +1,11 @@
+target/
+.git/
+.github/
+.idea/
+.vscode/
+*.log
+.env
+.env.*
+!.env.example
+uploads/payment-proofs/
+scripts/
