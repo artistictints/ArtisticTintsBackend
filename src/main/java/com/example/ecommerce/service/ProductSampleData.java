@@ -1,5 +1,6 @@
 package com.example.ecommerce.service;
 
+import com.example.ecommerce.adminservices.AdminCategoryService;
 import com.example.ecommerce.entity.Category;
 import com.example.ecommerce.entity.Product;
 import com.example.ecommerce.entity.ProductImage;
@@ -15,14 +16,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProductSampleData implements CommandLineRunner {
 
     private final CategoryRepository categoryRepository;
+    private final AdminCategoryService adminCategoryService;
 
-    public ProductSampleData(CategoryRepository categoryRepository) {
+    public ProductSampleData(CategoryRepository categoryRepository, AdminCategoryService adminCategoryService) {
         this.categoryRepository = categoryRepository;
+        this.adminCategoryService = adminCategoryService;
     }
 
     @Override
     @Transactional
     public void run(String... args) {
+        removeRetiredCategories();
         List<Category> categories = new ArrayList<>();
 
         seedCategory(categories, "Original Art", List.of(
@@ -30,6 +34,13 @@ public class ProductSampleData implements CommandLineRunner {
                 new ProductSeed("Garden in Blue", "An expressive floral painting for a quiet corner.", "125.00", 3, "https://images.unsplash.com/photo-1577083552431-6e5fd01aa342?auto=format&fit=crop&w=1200&q=85"),
                 new ProductSeed("Soft Forms", "A small abstract original with gentle movement.", "74.50", 4, "https://images.unsplash.com/photo-1541961017774-22349e4a1262?auto=format&fit=crop&w=1200&q=85")));
         categoryRepository.saveAll(categories);
+    }
+
+    private void removeRetiredCategories() {
+        for (String name : List.of("Art Prints", "Creative Stationery", "Handmade Decor", "Wearable Art")) {
+            categoryRepository.findFirstByNameIgnoreCaseAndDeletedAtIsNull(name)
+                    .ifPresent(category -> adminCategoryService.delete(category.getId()));
+        }
     }
 
     private void seedCategory(List<Category> categories, String name, List<ProductSeed> seeds) {
