@@ -7,6 +7,7 @@ package com.example.ecommerce.dto;
 public record RegistrationInitiationResponse(
         String registrationId,
         String maskedPhone,
-        long expiresInSeconds
+        long expiresInSeconds,
+        boolean verificationRequired
 ) {
 }

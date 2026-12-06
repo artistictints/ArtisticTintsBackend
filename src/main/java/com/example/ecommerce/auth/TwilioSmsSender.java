@@ -46,9 +46,14 @@ public class TwilioSmsSender implements SmsSender {
     }
 
     @Override
+    public boolean isConfigured() {
+        return !accountSid.isBlank() && !authToken.isBlank()
+                && !(fromNumber.isBlank() && messagingServiceSid.isBlank());
+    }
+
+    @Override
     public void send(String phoneNumber, String message) {
-        if (accountSid.isBlank() || authToken.isBlank()
-                || (fromNumber.isBlank() && messagingServiceSid.isBlank())) {
+        if (!isConfigured()) {
             throw new SmsDeliveryException(
                     "SMS verification is not configured yet. Please contact support.");
         }

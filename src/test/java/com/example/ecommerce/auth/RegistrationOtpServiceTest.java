@@ -48,6 +48,7 @@ class RegistrationOtpServiceTest {
 
         assertEquals("+91****3210", response.maskedPhone());
         assertEquals(600L, response.expiresInSeconds());
+        assertTrue(response.verificationRequired());
         assertNotNull(response.registrationId());
         assertFalse(response.registrationId().isBlank());
         assertEquals(List.of("+919876543210"), smsSender.phones);
@@ -89,6 +90,29 @@ class RegistrationOtpServiceTest {
 
         assertThrows(InvalidOtpException.class, () -> service.verify(
                 new UserRegistrationVerifyRequest(response.registrationId(), code), "127.0.0.1"));
+    }
+
+    @Test
+    void withoutAnSmsProviderTheAccountIsCreatedImmediately() {
+        when(passwordEncoder.encode("secret1")).thenReturn("encoded-secret");
+        User created = mock(User.class);
+        when(userService.registerVerified("newuser", "new@example.com", "encoded-secret"))
+                .thenReturn(created);
+
+        CapturingSmsSender unconfiguredSender = new CapturingSmsSender(false);
+        RegistrationOtpService unconfigured = new RegistrationOtpService(
+                userService, passwordEncoder, new RateLimiter(), unconfiguredSender);
+
+        RegistrationInitiationResponse response = unconfigured.start(
+                new UserRegistrationRequest(
+                        "newuser", "new@example.com", "+91 98765 43210", "secret1"),
+                "127.0.0.1");
+
+        assertFalse(response.verificationRequired());
+        assertEquals(null, response.registrationId());
+        assertEquals("+91****3210", response.maskedPhone());
+        assertEquals(List.of(), unconfiguredSender.phones);
+        verify(userService).registerVerified("newuser", "new@example.com", "encoded-secret");
     }
 
     @Test
@@ -146,6 +170,20 @@ class RegistrationOtpServiceTest {
     private static final class CapturingSmsSender implements SmsSender {
         private final List<String> phones = new ArrayList<>();
         private final List<String> messages = new ArrayList<>();
+        private final boolean configured;
+
+        private CapturingSmsSender() {
+            this(true);
+        }
+
+        private CapturingSmsSender(boolean configured) {
+            this.configured = configured;
+        }
+
+        @Override
+        public boolean isConfigured() {
+            return configured;
+        }
 
         @Override
         public void send(String phoneNumber, String message) {

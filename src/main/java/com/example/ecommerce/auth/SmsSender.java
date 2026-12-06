@@ -6,4 +6,13 @@ package com.example.ecommerce.auth;
  */
 public interface SmsSender {
     void send(String phoneNumber, String message);
+
+    /**
+     * Whether this sender has enough configuration to deliver messages. When
+     * it returns {@code false} the registration flow skips phone verification
+     * instead of failing, so sign-ups keep working without an SMS provider.
+     */
+    default boolean isConfigured() {
+        return true;
+    }
 }

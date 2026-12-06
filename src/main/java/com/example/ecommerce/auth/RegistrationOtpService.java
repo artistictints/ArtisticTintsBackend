@@ -70,6 +70,15 @@ public class RegistrationOtpService {
         }
 
         String encodedPassword = passwordEncoder.encode(request.password());
+
+        // Without an SMS provider no code can be delivered, so create the
+        // account right away instead of blocking registration entirely.
+        if (!smsSender.isConfigured()) {
+            userService.registerVerified(username, email, encodedPassword);
+            return new RegistrationInitiationResponse(
+                    null, PhoneNumber.mask(phone), 0L, false);
+        }
+
         byte[] salt = randomBytes(16);
         String code = generateCode();
         Instant expiresAt = Instant.now().plus(OTP_LIFETIME);
@@ -97,7 +106,8 @@ public class RegistrationOtpService {
         return new RegistrationInitiationResponse(
                 registrationId,
                 PhoneNumber.mask(phone),
-                OTP_LIFETIME.toSeconds());
+                OTP_LIFETIME.toSeconds(),
+                true);
     }
 
     public User verify(UserRegistrationVerifyRequest request, String clientKey) {
