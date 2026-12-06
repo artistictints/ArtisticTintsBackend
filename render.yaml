@@ -3,6 +3,7 @@ services:
     name: artistic-tints-api
     runtime: docker
     plan: free
+    region: singapore
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /api/products
