@@ -27,8 +27,7 @@ public class UserService {
     }
 
     /**
-     * Fails fast when a username or email is already taken. Used both when a
-     * registration starts and when the verified account is finally created.
+     * Fails fast when a username or email is already taken.
      */
     public void ensureRegistrationAvailable(String username, String email) {
         if (userRepository.existsByUsername(username)) {
@@ -37,17 +36,5 @@ public class UserService {
         if (userRepository.existsByEmail(email)) {
             throw new DuplicateUserException("Email is already in use");
         }
-    }
-
-    /**
-     * Persists a customer whose password was already encoded when the
-     * registration started. Duplicate checks run again to close the gap
-     * between starting and verifying.
-     */
-    @Transactional
-    public User registerVerified(String username, String email, String encodedPassword) {
-        ensureRegistrationAvailable(username, email);
-        User user = new User(username, email, encodedPassword, Role.CUSTOMER);
-        return userRepository.save(user);
     }
 }
