@@ -133,7 +133,6 @@ public class AuthenticationFilter extends OncePerRequestFilter {
     }
     private boolean isPublicEndpoint(String path, String method) {
         return "/api/users/register".equals(path)
-                || "/api/users/register/verify".equals(path)
                 || "/api/auth/login".equals(path)
                 || "/admin/auth/login".equals(path)
                 || ("/api/products".equals(path) && "GET".equalsIgnoreCase(method))
