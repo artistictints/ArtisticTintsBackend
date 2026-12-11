@@ -1,5 +1,6 @@
 package com.example.ecommerce.entity;
 
+import com.example.ecommerce.util.ProductImageUrl;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -30,12 +31,12 @@ public class ProductImage {
     }
 
     public ProductImage(String imageUrl) {
-        this.imageUrl = imageUrl;
+        this.imageUrl = ProductImageUrl.normalize(imageUrl);
     }
 
     public Long getId() { return id; }
     public Product getProduct() { return product; }
     public void setProduct(Product product) { this.product = product; }
     public String getImageUrl() { return imageUrl; }
-    public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }
+    public void setImageUrl(String imageUrl) { this.imageUrl = ProductImageUrl.normalize(imageUrl); }
 }

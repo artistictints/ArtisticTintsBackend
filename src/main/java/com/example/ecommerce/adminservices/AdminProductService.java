@@ -8,6 +8,7 @@ import com.example.ecommerce.entity.ProductImage;
 import com.example.ecommerce.repository.CartItemRepository;
 import com.example.ecommerce.repository.CategoryRepository;
 import com.example.ecommerce.repository.ProductRepository;
+import com.example.ecommerce.util.ProductImageUrl;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -140,9 +141,10 @@ public class AdminProductService {
         if (request.imageUrl() == null || request.imageUrl().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image link is required");
         }
-        if (!request.imageUrl().trim().matches("(?i)^https?://\\S+$")) {
+        String imageUrl = ProductImageUrl.normalize(request.imageUrl());
+        if (!imageUrl.matches("(?i)^https?://\\S+$") && !imageUrl.startsWith("/uploads/")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Image link must be a public http:// or https:// URL");
+                    "Image link must be a public http:// or https:// URL or an /uploads/... path");
         }
     }
 
